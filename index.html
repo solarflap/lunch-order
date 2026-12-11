@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e6b4f">
+<title>점심 주문</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root { --g:#2e6b4f; --gl:#e6f0ea; --r:#b3261e; --t:#1d1d1f; --m:#6b6b6b; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { font-size:20px; }
+  body { margin:0; font-family:-apple-system,"Noto Sans KR","Apple SD Gothic Neo",sans-serif; color:var(--t); background:#f6f7f6; }
+  header { background:var(--g); color:#fff; padding:18px 16px 14px; }
+  header h1 { margin:0; font-size:26px; }
+  header .sub { opacity:.95; font-size:19px; margin-top:4px; }
+  header .me { float:right; background:rgba(255,255,255,.18); border:0; color:#fff; border-radius:16px; padding:8px 14px; font-size:18px; }
+  nav { display:flex; background:#fff; border-bottom:1px solid #ddd; }
+  nav button { flex:1; border:0; background:none; padding:16px; font-size:21px; color:var(--m); border-bottom:3px solid transparent; }
+  nav button.on { color:var(--g); border-color:var(--g); font-weight:700; }
+  main { padding:12px 12px 40px; max-width:640px; margin:0 auto; }
+  .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .mine { font-size:24px; border:3px solid var(--g); font-weight:600; display:flex; align-items:center; gap:8px; position:sticky; top:8px; z-index:3; }
+  .mine .x { margin-left:auto; border:2px solid var(--r); border-radius:10px; background:#fff; color:var(--r); font-size:19px; padding:8px 12px; }
+  h2 { font-size:22px; color:var(--g); margin:18px 4px 8px; }
+  .grid { display:grid; grid-template-columns:1fr; gap:10px; }
+  .item { border:2px solid #ccc; background:#fff; border-radius:14px; padding:18px 16px; text-align:left; font-size:26px; display:flex; justify-content:space-between; align-items:center; color:var(--t); }
+  .item small { color:var(--m); font-size:19px; }
+  .item.sel { border:3px solid var(--g); background:var(--gl); font-weight:700; }
+  .item:disabled { opacity:.5; }
+  .names { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .names button { padding:28px 8px; font-size:30px; font-weight:700; border-radius:14px; border:1.5px solid #ccc; background:#fff; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:#fff; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); box-shadow:0 -2px 8px rgba(0,0,0,.08); }
+  .bar input { width:100%; padding:12px; font-size:16px; border:1px solid #ccc; border-radius:10px; margin-bottom:8px; }
+  .btn { width:100%; padding:20px; font-size:23px; font-weight:700; border:0; border-radius:12px; background:var(--g); color:#fff; }
+  .btn:disabled { background:#b9c7bf; }
+  .btn.o { background:#fff; color:var(--g); border:1.5px solid var(--g); }
+  table { width:100%; border-collapse:collapse; font-size:21px; }
+  td { padding:7px 4px; border-bottom:1px solid #eee; }
+  td.n { text-align:right; font-weight:700; white-space:nowrap; }
+  .miss { color:var(--r); }
+  .muted { color:var(--m); font-size:18px; }
+  pre { white-space:pre-wrap; font-family:inherit; font-size:19px; background:var(--gl); padding:12px; border-radius:10px; margin:10px 0; }
+  .toast { position:fixed; left:50%; top:45%; transform:translate(-50%,-50%); background:var(--g); color:#fff; padding:24px 28px; border-radius:18px; font-size:26px; font-weight:700; text-align:center; width:85%; opacity:0; transition:opacity .2s; pointer-events:none; }
+  .toast.on { opacity:1; white-space:pre-line; }
+  .closed { background:#fdecea; color:var(--r); font-size:22px; padding:14px; border-radius:10px; font-weight:600; margin-bottom:12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+// ───── 설정 ─────
+const RESTAURANT = '어머니밥상';
+const CUTOFF = { h: 10, m: 15 };          // 한국 시간
+const WORKDAYS = [1, 2, 3, 4, 5];          // 월~금
+const NTFY = 'https://ntfy.sh';
+const MENU = [
+  ['식사류', [['백반',6000],['누룽지탕',7000],['된장찌개',7000],['순두부찌개',7000],['청국장찌개',7000],['돼지김치찌개',7000],['참치김치찌개',7000],['북어해장국',7000],['밥상특식',7500],['카레덮밥',7500],['해물계란찜',8000],['육개장',8000],['설렁탕',8000],['갈비탕',8500],['우거지갈비탕',8500],['뚝배기불고기',8000],['두부전골',8000],['부대찌개',8000],['콩비지찌개',8000],['올갱이해장국',8000],['선지해장국',8500],['내장탕',8500],['제육백반',7500],['제육덮밥',8000],['제육돌솥밥',8500],['비빔밥',7500],['돌솥비빔밥',8500],['돌솥알밥',8000],['동태탕',8500],['갈치조림',8500],['묵은지갈치조림',9000],['고등어조림',8500],['묵은지고등어조림',9000],['꽁치김치찌개',8500]]],
+  ['분식류', [['칼국수',7500],['얼큰칼국수',7500],['떡국',7500],['떡만두국',7500],['만두국',7500]]],
+  // 여름에는 아래 줄 앞의 // 를 지우면 됩니다
+  // ['하절기 메뉴', [['열무물냉면',7500],['비빔냉면',7500],['비빔국수',7500],['쫄면',7500],['김치말이국수',7500],['콩국수',7500]]],
+];
+const PRICE = Object.fromEntries(MENU.flatMap(([, items]) => items));
+
+// 링크 뒤의 #t=주제&n=이름목록&a=담당자 로 회사별 정보를 받는다 (코드에는 직원 정보가 없음)
+const hash = new URLSearchParams(location.hash.slice(1));
+const TOPIC = hash.get('t') || localStorage.getItem('topic');
+const NAMES = decodeList(hash.get('n')) || JSON.parse(localStorage.getItem('names') || 'null');
+const ADMIN = hash.get('a') ? b64d(hash.get('a')) : localStorage.getItem('admin') || '';
+if (TOPIC) localStorage.setItem('topic', TOPIC);
+if (NAMES) localStorage.setItem('names', JSON.stringify(NAMES));
+if (ADMIN) localStorage.setItem('admin', ADMIN);
+
+function b64d(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); return decodeURIComponent(escape(atob(s))); }
+function decodeList(s) { try { return s ? b64d(s).split(',') : null; } catch (e) { return null; } }
+
+// ───── 시간 (한국 시간) ─────
+function kst(d = new Date()) { return new Date(d.getTime() + 9 * 3600e3); }
+function today() { return kst().toISOString().slice(0, 10); }
+function dayStartUnix() { const k = kst(); return Math.floor((Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()) - 9 * 3600e3) / 1000); }
+function cutoffMs() { return (dayStartUnix() + (CUTOFF.h * 60 + CUTOFF.m) * 60) * 1000; }
+function isWorkday() { return WORKDAYS.includes(kst().getUTCDay()); }
+function isOpen() { return isWorkday() && Date.now() < cutoffMs(); }
+function dateLabel() { const k = kst(); return `${k.getUTCMonth() + 1}월 ${k.getUTCDate()}일 (${'일월화수목금토'[k.getUTCDay()]})`; }
+const cutoffLabel = `${CUTOFF.h}:${String(CUTOFF.m).padStart(2, '0')}`;
+const won = n => n.toLocaleString('ko-KR') + '원';
+
+// ───── 상태 ─────
+const S = { me: localStorage.getItem('me'), tab: 'order', orders: {}, sel: null, note: '', loaded: false, err: '' };
+
+// ───── 서버(ntfy) 읽기/쓰기 ─────
+// 주문 하나 = 메시지 하나 {d:날짜, n:이름, m:메뉴|null, note, ts}. 같은 사람은 마지막 메시지가 유효.
+async function fetchOrders() {
+  try {
+    const r = await fetch(`${NTFY}/${TOPIC}/json?poll=1&since=${dayStartUnix()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error(r.status);
+    const text = await r.text();
+    const latest = {};
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let ev; try { ev = JSON.parse(line); } catch (e) { continue; }
+      if (ev.event !== 'message') continue;
+      let o; try { o = JSON.parse(ev.message); } catch (e) { continue; }
+      if (o.d !== today() || !NAMES.includes(o.n)) continue;
+      if (ev.time * 1000 > cutoffMs() + 60e3) continue; // 마감 후 메시지 무시
+      if (!latest[o.n] || latest[o.n].t <= ev.time) latest[o.n] = { t: ev.time, m: o.m, note: o.note || '' };
+    }
+    S.orders = Object.fromEntries(Object.entries(latest).filter(([, v]) => v.m && PRICE[v.m] !== undefined));
+    S.loaded = true; S.err = '';
+  } catch (e) {
+    S.err = '인터넷 연결을 확인해 주세요.';
+  }
+  render();
+}
+
+async function send(menu, note) {
+  if (!isOpen()) { toast(`${cutoffLabel}에 마감되었습니다`); return; }
+  const body = JSON.stringify({ d: today(), n: S.me, m: menu, note: (note || '').slice(0, 60) });
+  try {
+    const r = await fetch(`${NTFY}/${TOPIC}`, { method: 'POST', body });
+    if (!r.ok) throw new Error(r.status);
+    toast(menu ? `${menu}\n주문 완료 👍` : '주문을 취소했습니다');
+    await fetchOrders();
+  } catch (e) { toast('전송 실패. 다시 눌러 주세요.'); }
+}
+
+// ───── 집계 문장 ─────
+function summary() {
+  const counts = {};
+  Object.values(S.orders).forEach(o => counts[o.m] = (counts[o.m] || 0) + 1);
+  const rows = Object.keys(PRICE).filter(m => counts[m]).map(m => [m, counts[m]]);
+  const total = Object.values(S.orders).reduce((s, o) => s + PRICE[o.m], 0);
+  const n = Object.keys(S.orders).length;
+  const notes = NAMES.filter(x => S.orders[x] && S.orders[x].note).map(x => `- ${x}(${S.orders[x].m}): ${S.orders[x].note}`);
+  const missing = NAMES.filter(x => !S.orders[x]);
+  const lines = [`[${RESTAURANT} 점심 주문] ${dateLabel()}`, `총 ${n}개`, ...rows.map(([m, c]) => `- ${m} ${c}개`), `합계 ${won(total)}`];
+  if (notes.length) lines.push('요청사항', ...notes);
+  return { text: lines.join('\n'), rows, total, n, missing };
+}
+
+async function share() {
+  const { text } = summary();
+  if (navigator.share) { try { await navigator.share({ text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('복사했습니다. 카톡에 붙여넣으세요'); }
+  catch (e) { toast('길게 눌러 복사해 주세요'); }
+}
+
+// ───── 화면 ─────
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('on'), 2500); }
+
+function render() {
+  const app = document.getElementById('app');
+  if (!TOPIC || !NAMES) {
+    app.innerHTML = `<main><div class="card">담당자에게 받은 링크로 열어 주세요.</div></main>`;
+    return;
+  }
+  if (!S.me) {
+    app.innerHTML = `<header><h1>본인 이름을 눌러 주세요</h1><div class="sub">처음 한 번만 고르면 됩니다</div></header>
+      <main><div class="names">${NAMES.map(n => `<button data-me="${esc(n)}">${esc(n)}</button>`).join('')}</div></main>`;
+    return;
+  }
+  const open = isOpen();
+  const left = cutoffMs() - Date.now();
+  const status = !isWorkday() ? '오늘은 주문이 없는 날' : !open ? '주문 마감됨'
+    : `${cutoffLabel} 마감 · ${left >= 3600e3 ? Math.floor(left / 3600e3) + '시간 ' : ''}${Math.floor(left % 3600e3 / 60e3)}분 남음`;
+  const sm = summary();
+  const header = `<header><button class="me" data-act="who">${esc(S.me)} ▾</button><h1>${dateLabel()} 점심</h1><div class="sub">${RESTAURANT} · ${status}</div></header>
+    ${S.me === ADMIN ? `<nav><button data-tab="order" class="${S.tab === 'order' ? 'on' : ''}">메뉴 고르기</button>
+    <button data-tab="sum" class="${S.tab === 'sum' ? 'on' : ''}">집계 ${sm.n}/${NAMES.length}</button></nav>` : ''}`;
+
+  if (S.tab === 'sum' && S.me === ADMIN) {
+    app.innerHTML = header + `<main>
+      ${S.err ? `<div class="closed">${S.err}</div>` : ''}
+      <div class="card"><table>${sm.rows.length ? sm.rows.map(([m, c]) => `<tr><td>${esc(m)}</td><td class="n">${c}개</td></tr>`).join('') : '<tr><td class="muted">아직 주문이 없습니다</td></tr>'}
+        <tr><td><b>합계 ${sm.n}개</b></td><td class="n">${won(sm.total)}</td></tr></table></div>
+      <div class="card"><table>${NAMES.map(x => `<tr><td>${esc(x)}</td><td class="n ${S.orders[x] ? '' : 'miss'}">${S.orders[x] ? esc(S.orders[x].m) + (S.orders[x].note ? ' · ' + esc(S.orders[x].note) : '') : '미선택'}</td></tr>`).join('')}</table></div>
+      <div class="card"><div class="muted">식당에 보낼 내용</div><pre>${esc(sm.text)}</pre>
+        <button class="btn" data-act="share">카톡·문자로 보내기 / 복사</button></div>
+    </main>`;
+    return;
+  }
+
+  const mine = S.orders[S.me];
+  if (S.sel === null && mine) { S.sel = mine.m; S.note = mine.note; }
+  app.innerHTML = header + `<main>
+    ${S.err ? `<div class="closed">${S.err}</div>` : ''}
+    ${!open ? `<div class="closed">${isWorkday() ? `${cutoffLabel}에 마감되었습니다` : '오늘은 주문을 받지 않습니다'}</div>` : ''}
+    <div class="card mine"><div>${!S.loaded ? '불러오는 중…' : mine ? `✅ 오늘 주문: <b>${esc(mine.m)}</b><br><span class="muted">바꾸려면 다른 메뉴를 누르세요</span>` : (open ? '👇 아래에서 메뉴를 누르세요' : '주문 없음')}</div>
+      ${mine && open ? '<button class="x" data-act="cancel">취소</button>' : ''}</div>
+    ${MENU.map(([cat, items]) => `<h2>${cat}</h2><div class="grid">${items.map(([m, p]) =>
+      `<button class="item ${S.sel === m ? 'sel' : ''}" data-menu="${esc(m)}" ${open ? '' : 'disabled'}><span>${S.sel === m ? '✔ ' : ''}${esc(m)}</span><small>${won(p)}</small></button>`).join('')}</div>`).join('')}
+    </main>
+    ${false ? `<div class="bar"><input id="note" maxlength="60" placeholder="요청사항 (선택, 예: 밥 적게)" value="${esc(S.note)}">
+      <button class="btn" data-act="order" ${S.sel ? '' : 'disabled'}>${!S.sel ? '메뉴를 골라 주세요' : mine ? (mine.m === S.sel && mine.note === S.note ? `${esc(S.sel)} 주문됨` : `${esc(S.sel)}(으)로 변경`) : `${esc(S.sel)} 주문하기`}</button></div>` : ''}`;
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.me) { S.me = b.dataset.me; localStorage.setItem('me', S.me); render(); fetchOrders(); }
+  else if (b.dataset.tab) { S.tab = b.dataset.tab; render(); window.scrollTo(0, 0); }
+  else if (b.dataset.menu) { const m = b.dataset.menu; if (S.orders[S.me] && S.orders[S.me].m === m) { toast(m + '\n이미 주문되어 있어요'); return; } S.sel = m; render(); send(m, ''); }
+  else if (b.dataset.act === 'order') send(S.sel, S.note);
+  else if (b.dataset.act === 'cancel') { S.sel = null; S.note = ''; send(null, ''); }
+  else if (b.dataset.act === 'share') share();
+  else if (b.dataset.act === 'who') { if (confirm('이름을 다시 고를까요?')) { S.me = null; localStorage.removeItem('me'); render(); } }
+});
+document.addEventListener('input', e => { if (e.target.id === 'note') S.note = e.target.value; });
+
+render();
+if (TOPIC && NAMES) {
+  fetchOrders();
+  setInterval(fetchOrders, 20000);
+  setInterval(() => { if (document.activeElement && document.activeElement.id === 'note') return; render(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fetchOrders(); });
+}
+</script>
+</body>
+</html>
